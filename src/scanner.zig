@@ -36,17 +36,31 @@ pub const Stats = struct {
 /// to pass an arena that lives as long as the returned entries.
 pub fn scan(arena: std.mem.Allocator, roots: []const []const u8, opts: Options, stats: *Stats) ![]FileEntry {
     var files = std.ArrayList(FileEntry).init(arena);
-    for (roots) |root| try scanRoot(arena, trimSeparators(root), opts, &files, stats);
+    // Overlapping roots (e.g. `chunkmap scan . a`) must not count files twice: the file
+    // would be reported as a duplicate of itself. The same file can be spelled in many
+    // ways ("a/x", "./a/x", an absolute path), so files are compared by real path.
+    var seen = std.StringHashMap(void).init(arena);
+    for (roots) |raw| {
+        const root = trimSeparators(raw);
+        const first = files.items.len;
+        try scanRoot(arena, root, opts, &files, stats);
+        if (roots.len == 1) break;
+
+        const real_root = std.fs.cwd().realpathAlloc(arena, root) catch root;
+        var kept = first;
+        for (files.items[first..]) |entry| {
+            const real = if (entry.path.len == root.len)
+                real_root
+            else
+                try std.fs.path.join(arena, &.{ real_root, relativeTo(root, entry.path) });
+            if ((try seen.getOrPut(real)).found_existing) continue;
+            files.items[kept] = entry;
+            kept += 1;
+        }
+        files.shrinkRetainingCapacity(kept);
+    }
 
     std.mem.sort(FileEntry, files.items, {}, lessByPath);
-    // Overlapping roots (e.g. `chunkmap scan a a/b`) must not count files twice.
-    var unique: usize = 0;
-    for (files.items) |entry| {
-        if (unique > 0 and std.mem.eql(u8, files.items[unique - 1].path, entry.path)) continue;
-        files.items[unique] = entry;
-        unique += 1;
-    }
-    files.shrinkRetainingCapacity(unique);
     return files.toOwnedSlice();
 }
 

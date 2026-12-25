@@ -20,8 +20,7 @@ pub const Chunk = struct {
 pub const FileResult = struct {
     chunks: []Chunk = &.{},
     digest: u128 = 0,
-    /// Size observed when the file was opened (authoritative on Windows,
-    /// where the walker does not stat files).
+    /// Bytes actually read. For a skipped file, its size when it was opened.
     size: u64 = 0,
     ok: bool = false,
     /// Skipped because its size is outside the configured range.
@@ -57,8 +56,10 @@ pub fn processFile(
     scratch.clearRetainingCapacity();
     var whole = Blake3.init(.{});
     var stream = fastcdc.chunkStream(file, chunker, buf);
+    var read: u64 = 0;
     while (try stream.next()) |piece| {
         whole.update(piece);
+        read += piece.len;
         try scratch.append(.{ .hash = digest128(piece), .len = @intCast(piece.len) });
         if (progress) |p| _ = p.bytes_done.fetchAdd(piece.len, .monotonic);
     }
@@ -67,7 +68,8 @@ pub fn processFile(
     return .{
         .chunks = try alloc.dupe(Chunk, scratch.items),
         .digest = std.mem.readInt(u128, out[0..16], .little),
-        .size = size,
+        // The file may have grown or shrunk since it was opened; totals must match the chunks.
+        .size = read,
         .ok = true,
     };
 }

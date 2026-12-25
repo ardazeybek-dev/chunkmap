@@ -11,13 +11,13 @@ pub fn match(pattern: []const u8, text: []const u8) bool {
     var star_p: ?usize = null;
     var star_t: usize = 0;
     while (t < text.len) {
-        if (p < pattern.len and (pattern[p] == '?' or charEq(pattern[p], text[t]))) {
-            p += 1;
-            t += 1;
-        } else if (p < pattern.len and pattern[p] == '*') {
+        if (p < pattern.len and pattern[p] == '*') {
             star_p = p;
             star_t = t;
             p += 1;
+        } else if (p < pattern.len and (pattern[p] == '?' or charEq(pattern[p], text[t]))) {
+            p += 1;
+            t += 1;
         } else if (star_p) |sp| {
             p = sp + 1;
             star_t += 1;
