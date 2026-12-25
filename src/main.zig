@@ -5,6 +5,7 @@ const build_options = @import("build_options");
 const cli = @import("cli.zig");
 const config = @import("config.zig");
 const fastcdc = @import("fastcdc.zig");
+const links = @import("links.zig");
 const scanner = @import("scanner.zig");
 const pipeline = @import("pipeline.zig");
 const analysis = @import("analysis.zig");
@@ -136,7 +137,9 @@ fn scan(arena: std.mem.Allocator, cfg: config.Config, style: term.Style, w: anyt
     const processed = try pipeline.run(std.heap.smp_allocator, walked, fastcdc.Chunker.init(params), range, threads, &progress, &ticker, Ticker.tick);
     ticker.clear();
 
-    // Adopt the sizes observed by the workers and drop size-filtered files.
+    // Adopt the sizes observed by the workers, drop size-filtered files and
+    // count a file with several names (hard links) once.
+    var seen = std.AutoHashMap(links.FileId, void).init(arena);
     var files = std.ArrayList(scanner.FileEntry).init(arena);
     var results = std.ArrayList(pipeline.FileResult).init(arena);
     for (walked, processed.results) |f, r| {
@@ -144,6 +147,10 @@ fn scan(arena: std.mem.Allocator, cfg: config.Config, style: term.Style, w: anyt
             stats.filtered_by_size += 1;
             continue;
         }
+        if (r.id) |id| if ((try seen.getOrPut(id)).found_existing) {
+            stats.hard_links += 1;
+            continue;
+        };
         try files.append(.{ .path = f.path, .size = if (r.ok) r.size else f.size });
         try results.append(r);
     }
@@ -194,6 +201,7 @@ fn scan(arena: std.mem.Allocator, cfg: config.Config, style: term.Style, w: anyt
 test {
     _ = @import("format.zig");
     _ = @import("glob.zig");
+    _ = @import("links.zig");
     _ = @import("term.zig");
     _ = @import("fastcdc.zig");
     _ = @import("scanner.zig");

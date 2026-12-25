@@ -64,7 +64,7 @@ $ chunkmap compare thesis-v1.docx thesis-v5.docx
 | ⚡ **Parallel & streaming** | Lock-free work distribution over all cores; files are streamed through a fixed 1 MB buffer per worker — file contents are never loaded into memory. |
 | 🎯 **Three kinds of redundancy** | Exact duplicate groups · near-duplicate pairs (containment + Jaccard) · repetition *inside* a single file. |
 | 📊 **Three outputs** | Colour terminal summary · self-contained HTML treemap report · stable JSON for scripts and CI. |
-| 🛡️ **Safe by design** | Read-only. Never follows symlinks (no cycles, no double counting). Unreadable files are reported, not fatal. |
+| 🛡️ **Safe by design** | Read-only. Never follows symlinks or Windows junctions, and counts a hard-linked file once (no cycles, no double counting). Unreadable files are reported, not fatal. |
 | 📦 **Zero dependencies** | One static binary, cross-compiled for Linux, macOS and Windows on x86_64 and arm64. Only the Zig standard library. |
 
 ## Install

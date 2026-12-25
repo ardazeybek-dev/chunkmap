@@ -8,6 +8,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const fastcdc = @import("fastcdc.zig");
 const scanner = @import("scanner.zig");
+const links = @import("links.zig");
 
 const Blake3 = std.crypto.hash.Blake3;
 
@@ -25,6 +26,8 @@ pub const FileResult = struct {
     ok: bool = false,
     /// Skipped because its size is outside the configured range.
     filtered: bool = false,
+    /// Set when the file has other names that may be in the same scan.
+    id: ?links.FileId = null,
 };
 
 pub const SizeRange = struct {
@@ -71,6 +74,7 @@ pub fn processFile(
         // The file may have grown or shrunk since it was opened; totals must match the chunks.
         .size = read,
         .ok = true,
+        .id = links.sharedId(file),
     };
 }
 

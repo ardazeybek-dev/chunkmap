@@ -1,11 +1,12 @@
 //! Filesystem walker: collects regular files under one or more roots.
 //!
-//! Symlinks are never followed (no cycles, no double counting). Excluded
+//! Symlinks and Windows junctions are never followed (no cycles, no double counting). Excluded
 //! directories are pruned before descending, so `--exclude node_modules`
 //! skips the whole subtree instead of filtering it afterwards.
 const std = @import("std");
 const builtin = @import("builtin");
 const glob = @import("glob.zig");
+const links = @import("links.zig");
 
 pub const FileEntry = struct {
     /// Native path usable with `std.fs.cwd().openFile`.
@@ -28,6 +29,8 @@ pub const Stats = struct {
     dirs: u64 = 0,
     excluded: u64 = 0,
     symlinks: u64 = 0,
+    /// Further names of a file that was already counted.
+    hard_links: u64 = 0,
     filtered_by_size: u64 = 0,
     errors: u64 = 0,
 };
@@ -114,7 +117,9 @@ fn scanRoot(arena: std.mem.Allocator, root: []const u8, opts: Options, files: *s
                 continue;
             }
             switch (entry.kind) {
-                .directory => try stack.append(full),
+                .directory => if (links.isDirectoryLink(dir, entry.name)) {
+                    stats.symlinks += 1;
+                } else try stack.append(full),
                 .file => {
                     if (!opts.stat_files) {
                         try files.append(.{ .path = full, .size = 0 });
