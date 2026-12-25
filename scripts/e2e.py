@@ -48,6 +48,24 @@ def main() -> None:
         check("identical" in out, "compare recognises identical files")
         bad = subprocess.run([exe, "scan", os.path.join(tmp, "missing")], capture_output=True)
         check(bad.returncode == 2, "missing path exits with code 2")
+
+        # Links take no space, so they must not show up as reclaimable.
+        linked = os.path.join(tmp, "linked")
+        os.makedirs(os.path.join(linked, "sub"))
+        original = os.path.join(linked, "sub", "data.bin")
+        with open(original, "wb") as f:
+            f.write(os.urandom(200_000))
+        os.link(original, os.path.join(linked, "second-name.bin"))
+        loop = os.path.join(linked, "sub", "loop")
+        if os.name == "nt":
+            subprocess.run(["cmd", "/c", "mklink", "/J", loop, linked], check=True, stdout=subprocess.DEVNULL)
+        else:
+            os.symlink(linked, loop)
+        subprocess.run([exe, "scan", linked, "-q", "--json", report], check=True, stdout=subprocess.DEVNULL)
+        r = json.load(open(report, encoding="utf-8"))
+        check(r["summary"]["files"] == 1 and r["summary"]["reclaimable_bytes"] == 0, "links are not counted as copies")
+        check(r["scan"]["hard_links"] == 1 and r["scan"]["symlinks"] == 1, "links are reported")
+        os.rmdir(loop) if os.name == "nt" else os.unlink(loop)
     print("all end-to-end checks passed")
 
 

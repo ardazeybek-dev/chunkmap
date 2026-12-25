@@ -56,6 +56,10 @@ pub fn render(w: anytype, c: Context) !void {
         try w.print("  {}⚠ {d} files could not be read, {d} directory errors (permissions?){s}\n", .{ st.fg(pal.amber), s.failed_files, c.stats.errors, st.reset() });
     }
 
+    if (c.stats.hard_links > 0) {
+        try w.print("  {}hard links counted once: {d}{s}\n", .{ st.fg(pal.muted), c.stats.hard_links, st.reset() });
+    }
+
     try exactSection(w, c);
     try pairSection(w, c);
     try dirSection(w, c);
