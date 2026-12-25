@@ -54,6 +54,8 @@ test "literal and wildcard matching" {
     try std.testing.expect(match("*", ""));
     try std.testing.expect(match("a*b*c", "aXXbYYc"));
     try std.testing.expect(!match("a*b*c", "aXXbYY"));
+    // A star in the file name itself must not use up the wildcard.
+    try std.testing.expect(match("*.txt", "*notes.txt"));
 }
 
 test "path patterns use the relative path" {

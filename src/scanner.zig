@@ -171,6 +171,26 @@ test "scan walks, filters, excludes and sorts" {
     try std.testing.expectEqual(@as(u64, 2), stats.filtered_by_size);
 }
 
+test "overlapping roots spelled differently do not count a file twice" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.makePath("a");
+    try tmp.dir.writeFile(.{ .sub_path = "a/one.txt", .data = "hello world" });
+    try tmp.dir.writeFile(.{ .sub_path = "two.txt", .data = "hello" });
+
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const absolute = try tmp.dir.realpathAlloc(arena, ".");
+    const relative = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    const dotted = try std.fmt.allocPrint(arena, "./{s}/a", .{relative});
+    const file = try std.fmt.allocPrint(arena, "{s}/two.txt", .{relative});
+
+    var stats = Stats{};
+    const files = try scan(arena, &.{ relative, dotted, absolute, file }, .{ .stat_files = true }, &stats);
+    try std.testing.expectEqual(@as(usize, 2), files.len);
+}
+
 test "displayPath normalizes separators" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();

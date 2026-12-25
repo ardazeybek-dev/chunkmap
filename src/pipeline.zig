@@ -5,6 +5,7 @@
 //! chunk with BLAKE3. A whole-file BLAKE3 digest is computed in the same pass,
 //! so every byte is read from disk exactly once.
 const std = @import("std");
+const builtin = @import("builtin");
 const fastcdc = @import("fastcdc.zig");
 const scanner = @import("scanner.zig");
 
@@ -157,6 +158,23 @@ pub fn run(
     for (handles[0..spawned]) |h| h.join();
     if (on_tick) |f| f(tick_ctx, progress);
     return .{ .results = results, .alloc = alloc };
+}
+
+test "size is what was read, not what the file claimed when it was opened" {
+    // procfs reports size 0 for files with content; a log growing during the scan is the same case.
+    if (builtin.os.tag != .linux) return error.SkipZigTest;
+    const alloc = std.testing.allocator;
+    const chunker = fastcdc.Chunker.init(try fastcdc.Params.fromAverage(4096));
+    const buf = try alloc.alloc(u8, 1 << 20);
+    defer alloc.free(buf);
+    var scratch = std.ArrayList(Chunk).init(alloc);
+    defer scratch.deinit();
+    const r = try processFile(alloc, "/proc/self/status", chunker, buf, &scratch, null, .{});
+    defer alloc.free(r.chunks);
+    var total: u64 = 0;
+    for (r.chunks) |c| total += c.len;
+    try std.testing.expect(total > 0);
+    try std.testing.expectEqual(total, r.size);
 }
 
 test "pipeline chunks files in parallel and detects identical content" {
